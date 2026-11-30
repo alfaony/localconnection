@@ -163,6 +163,24 @@ class InternetCustomerPurchase extends Model
     }
 
     /**
+     * Tanggal mulai periode untuk tagihan ini.
+     * Prioritas: period_start purchase (sudah ditentukan saat checkout) → start_billing_date
+     * pelanggan (siklus yang belum dibayar) → created_at sebagai fallback.
+     */
+    public static function billingPeriodStart($purchase, $userCustomer): Carbon
+    {
+        if ($purchase && $purchase->period_start) {
+            return Carbon::parse($purchase->period_start)->startOfDay();
+        }
+
+        if ($userCustomer && $userCustomer->start_billing_date) {
+            return Carbon::parse($userCustomer->start_billing_date)->startOfDay();
+        }
+
+        return Carbon::parse($purchase->created_at ?? now())->startOfDay();
+    }
+
+    /**
      * Get formatted period - Format: "Jan 2025 - Mar 2025"
      */
     public function getPeriodFormattedAttribute()

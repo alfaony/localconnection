@@ -71,6 +71,16 @@ class GenerateBillingJob implements ShouldQueue
                     'tax_amount' => 0,
                     'internet_customer_id' => $internetCustomer->id,
                 ]);
+
+                // Tagihan terbit H-1 (mis. 30 Nov untuk billing 1 Des). Tanggal tagihan
+                // diset ke start_billing_date supaya bulan tagihan = bulan yang dituju (Des),
+                // sama seperti createManualBilling.
+                $billingDate = Carbon::parse($this->customer->start_billing_date)->startOfDay();
+                if ($billingDate->isFuture()) {
+                    $purchase->created_at = $billingDate;
+                    $purchase->updated_at = $billingDate;
+                    $purchase->save();
+                }
             }else
             {
                 if(!$internetCustomer->installation && $check->end_billing_date < Carbon::now()->format('Y-m-d') && ($check->xendit_paid_at || $check->confirmation_finance_at))

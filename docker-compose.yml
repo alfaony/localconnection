@@ -73,7 +73,8 @@ services:
     container_name: internetdesa_scheduler
     restart: unless-stopped
     working_dir: /var/www/html
-    command: sh -c "while true; do php artisan schedule:run --verbose --no-interaction; sleep 60; done"
+    # schedule:work memicu schedule:run tepat tiap awal menit (loop "sleep 60" bisa melompati menit, mis. 17:00)
+    command: php artisan schedule:work
     volumes:
       - ./:/var/www/html
     depends_on:

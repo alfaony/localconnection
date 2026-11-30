@@ -457,11 +457,9 @@ class MidtransController extends Controller
 
     protected function createMonth($purchase, $userCustomer, $months)
     {
-        $monthCreate = Carbon::now()->month;
-        $year   = Carbon::now()->year;
-        $day    = Carbon::parse($userCustomer->start_billing_date)->day;
-
-        $periodStart = Carbon::create($year, $monthCreate, $day);
+        // Periode dimulai dari siklus tagihan yang dituju (start_billing_date), bukan now():
+        // bayar tgl 30 Nov untuk tagihan 1 Des tetap dihitung periode Desember.
+        $periodStart = \App\Models\InternetCustomerPurchase::billingPeriodStart($purchase, $userCustomer);
         $periodEnd = $periodStart->copy()->addMonths($months)->subDay();
 
         // ── Smart billing date (sama persis dengan confirmPayment) ────────

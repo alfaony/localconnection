@@ -1891,14 +1891,9 @@ class InternetCustomerShow extends Component
 
     private function createMonth($purchase, $userCustomer, $months)
     {
-        // Gunakan bulan dari purchase (bukan now()), supaya tagihan manual
-        // yang dibuat untuk bulan depan tetap menghitung next-billing dengan benar.
-        $reference   = Carbon::parse($purchase->created_at);
-        $monthCreate = $reference->month;
-        $year        = $reference->year;
-        $day         = Carbon::parse($userCustomer->start_billing_date)->day;
-
-        $periodStart = Carbon::create($year, $monthCreate, $day);
+        // Periode dimulai dari siklus tagihan yang dituju (start_billing_date), bukan
+        // created_at/now(): tagihan terbit H-1 sehingga created_at bisa jatuh di bulan sebelumnya.
+        $periodStart = InternetCustomerPurchase::billingPeriodStart($purchase, $userCustomer);
         $periodEnd   = $periodStart->copy()->addMonths($months)->subDay();
 
         $gracePeriod      = config('services.internet_custom.end_billing_of_days', 5);
