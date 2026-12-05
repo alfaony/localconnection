@@ -15,6 +15,13 @@
                    class="btn btn-sm btn-primary ic-btn ic-btn-primary">
                     <i class="fas fa-user-plus mr-1"></i> Pendaftaran Baru
                 </a>
+                @canAccess('register_direct', 'internet_customers')
+                <a href="{{ route('internet-customer.register_direct') }}"
+                   class="btn btn-sm ic-btn" style="background:#0e9f6e;color:#fff;border-color:#0e9f6e;"
+                   title="Admin mendaftarkan pelanggan & membuat PPPoE langsung tanpa approval">
+                    <i class="fas fa-bolt mr-1"></i> Registrasi Langsung
+                </a>
+                @endcanAccess
                 <button class="btn btn-sm ic-btn ic-btn-outline-success" onclick="copyShareLink()">
                     <i class="fas fa-share-alt mr-1"></i> Share Link
                 </button>
