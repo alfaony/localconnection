@@ -172,6 +172,9 @@ Route::group(['middleware' => ['auth','role.permission','ip.restriction']], func
     Route::get('internet-customer-group', InternetCustomerGroupIndex::class)->name('internet-customer-group.index');
     Route::get('internet-customer-user-region', InternetCustomerUserRegionIndex::class)->name('internet-customer-user-region.index');
 
+    // Registrasi langsung oleh admin (administrasi + PPPoE sekaligus, tanpa approval)
+    // Permission: register_direct:internet_customers (PermissionForInternetCustomerRegisterDirectSeeder)
+    Route::get('internet-customer/register-direct', \App\Http\Livewire\InternetCustomer\Admin\InternetCustomerDirectCreate::class)->name('internet-customer.register_direct');
     Route::put('internet-customer/update/{id}', InternetCustomerIndex::class)->name('internet-customer.update');
     Route::get('internet-customer/edit/{id}', InternetCustomerForm::class)->name('internet-customer.edit');
     Route::get('internet-customer/export/{format}', [InternetCustomerController::class, 'export'])->name('internet-customer.export');

@@ -233,6 +233,22 @@ class InternetCustomer extends Model
 
         return null; // Tidak ada purchases
     }
+    /**
+     * Tagihan yang sedang berjalan (bisa dibayar / menunggu konfirmasi):
+     * purchase terbaru yang BUKAN expired. Tagihan expired dilewati supaya
+     * tombol bayar tetap muncul di tagihan aktif di bawahnya.
+     */
+    public function getCurrentPayablePurchase()
+    {
+        return $this->purchases()
+            ->where(function ($q) {
+                $q->whereNull('payment_method')
+                  ->orWhere('payment_method', '!=', ParamSchema::EXPIRED);
+            })
+            ->orderBy('created_at', 'desc')
+            ->first();
+    }
+
     public function purchases()
     {
         return $this->hasMany(InternetCustomerPurchase::class);

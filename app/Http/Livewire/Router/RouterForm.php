@@ -41,9 +41,11 @@ class RouterForm extends Component
                 'required',
                 'string',
                 'max:255',
-                // ✅ Anti-duplicate: Unique host for company (except current router when editing)
+                // ✅ Anti-duplicate: kombinasi host + port unik per company
+                // (host boleh sama selama port berbeda)
                 Rule::unique('routers', 'host')
                     ->where('company_id', Auth::user()->company_id)
+                    ->where('port', (string) $this->mikrotik_port)
                     ->whereNull('deleted_at') // ⬅️ Abaikan soft delete
                     ->ignore($this->mikrotikId),
             ],
@@ -55,7 +57,7 @@ class RouterForm extends Component
     }
 
     protected $messages = [
-        'mikrotik_host.unique' => 'Host ini sudah terdaftar untuk router lain di company Anda.',
+        'mikrotik_host.unique' => 'Host dan port ini sudah terdaftar untuk router lain di company Anda. Gunakan port berbeda.',
         'mikrotik_host.required' => 'Host wajib diisi.',
         'mikrotik_port.required' => 'Port wajib diisi.',
         'mikrotik_port.integer' => 'Port harus berupa angka.',
@@ -108,10 +110,14 @@ class RouterForm extends Component
     public function updatedMikrotikPort()
     {
         $this->hostChecked = false;
+        $this->hostAvailable = false;
         $this->connectionTestResult = null;
         
-        // Basic validation
+        // Basic validation (port ikut menentukan keunikan host)
         $this->validateOnly('mikrotik_port');
+        if ($this->mikrotik_host) {
+            $this->validateOnly('mikrotik_host');
+        }
     }
 
     /**
@@ -158,8 +164,9 @@ class RouterForm extends Component
         ]);
 
         try {
-            // Check if host already exists
+            // Check if host + port already exists (host boleh sama jika port berbeda)
             $existingRouter = Router::where('host', $this->mikrotik_host)
+                ->where('port', (string) $this->mikrotik_port)
                 ->where('company_id', Auth::user()->company_id)
                 ->when($this->mikrotikId, function($q) {
                     return $q->where('id', '!=', $this->mikrotikId);
@@ -171,7 +178,7 @@ class RouterForm extends Component
                 $this->hostAvailable = false;
                 $this->connectionTestResult = [
                     'success' => false,
-                    'message' => 'Host sudah digunakan oleh router: ' . $existingRouter->name,
+                    'message' => 'Host & port sudah digunakan oleh router: ' . $existingRouter->name,
                     'type' => 'duplicate'
                 ];
                 $this->isTestingConnection = false;
