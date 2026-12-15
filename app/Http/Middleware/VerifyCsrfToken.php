@@ -17,6 +17,8 @@ class VerifyCsrfToken extends Middleware
         'xendit/webhook',
         'midtrans/webhook',
         'wablas/webhook',
+        'duitku/callback',
+        'fonnte/webhook',
         'xero/webhook', // Tambahkan endpoint webhook di sini
     ];
 }

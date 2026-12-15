@@ -15,6 +15,8 @@ use App\Http\Controllers\WablasWebhookController;
 use App\Http\Controllers\BroadcastAuthController;
 use App\Http\Controllers\XenditController;
 use App\Http\Controllers\MidtransController;
+use App\Http\Controllers\DuitkuController;
+use App\Http\Controllers\FonnteWebhookController;
 use App\Http\Controllers\InternetCustomerController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -55,6 +57,9 @@ Route::post('wablas/webhook', [WablasWebhookController::class, 'handle']);
 Route::post('xendit/webhook', [XenditController::class, 'handle']);
 Route::post('keloola-pay/webhook', [XenditController::class, 'handleKeloolaPay']);
 Route::post('midtrans/webhook', [MidtransController::class, 'handleNotification']);
+Route::post('duitku/callback', [DuitkuController::class, 'callback'])->name('duitku.callback');
+Route::get('duitku/return/{code}', [DuitkuController::class, 'return'])->name('duitku.return');
+Route::match(['get', 'post'], 'fonnte/webhook', [FonnteWebhookController::class, 'handle'])->name('fonnte.webhook');
 
 // Internet Customer public routes
 Route::get('internet-customer/customer-active', CustomerCodeInput::class)->name('internet-customer.customer');

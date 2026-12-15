@@ -18,6 +18,7 @@ use App\Schemas\ParamSchema;
 use App\Jobs\ProvisionCustomerJob;
 use App\Services\XenditService;
 use App\Services\MidtransService;
+use App\Services\DuitkuService;
 use App\Services\Weblas\WablasClient;
 use App\Services\Weblas\Message as WablasMessage;
 use App\Models\InternetCustomerInstallation;
@@ -54,6 +55,7 @@ class InternetCustomerShow extends Component
     public $xenditActive = false;
     public $midtransActive = false;
     public $qrisGopayActive = false;
+    public $duitkuActive = false;
     public $xenditPayWithPpn = false;
     public $midtransPayWithPpn = false;
     public $manualPaymentEnabled = false; // Default disabled, loaded from settings
@@ -156,6 +158,7 @@ class InternetCustomerShow extends Component
 
         $this->checkXenditStatus();
         $this->checkMidtransStatus();
+        $this->checkDuitkuStatus();
         $this->loadPpnSettings();
         $this->calculatePayment();
     }
@@ -184,6 +187,19 @@ class InternetCustomerShow extends Component
         } catch (\Exception $e) {
             $this->xenditActive = false;
             Log::warning('Xendit not configured', [
+                'company_id' => $this->customer->company_id,
+                'error' => $e->getMessage()
+            ]);
+        }
+    }
+
+    protected function checkDuitkuStatus()
+    {
+        try {
+            $this->duitkuActive = (new DuitkuService($this->customer->company_id))->isActive();
+        } catch (\Exception $e) {
+            $this->duitkuActive = false;
+            Log::warning('Duitku not configured', [
                 'company_id' => $this->customer->company_id,
                 'error' => $e->getMessage()
             ]);
@@ -300,6 +316,7 @@ class InternetCustomerShow extends Component
             'xenditActive' => $this->xenditActive,
             'midtransActive' => $this->midtransActive,
             'qrisGopayActive' => $this->qrisGopayActive,
+            'duitkuActive' => $this->duitkuActive,
             'nextPeriodStart' => $previewPeriod['start']->format('d M Y'),
             'currentBillingEnd' => $this->customer->userCustomer->end_billing_date 
                 ? Carbon::parse($this->customer->userCustomer->end_billing_date)->format('d M Y')
@@ -521,6 +538,91 @@ class InternetCustomerShow extends Component
                 'trace' => $e->getTraceAsString()
             ]);
             
+            session()->flash('error', 'Terjadi kesalahan: ' . $e->getMessage());
+            $this->dispatchBrowserEvent('hide-payment-modal');
+            return redirect()->back();
+        }
+    }
+
+    public function payWithDuitku()
+    {
+        try {
+            if (!$this->purchase_id) {
+                session()->flash('error', 'Data pembayaran tidak ditemukan.');
+                return redirect()->back();
+            }
+
+            $purchase = InternetCustomerPurchase::findOrFail($this->purchase_id);
+            $internetCustomer = $purchase->customer;
+
+            $duitkuService = new DuitkuService($internetCustomer->company_id);
+
+            if (!$duitkuService->isActive()) {
+                session()->flash('error', 'Pembayaran Duitku tidak tersedia untuk saat ini.');
+                $this->dispatchBrowserEvent('hide-payment-modal');
+                return redirect()->back();
+            }
+
+            // Calculate period
+            $periodStart = $internetCustomer->userCustomer->start_billing_date
+                ? Carbon::parse($internetCustomer->userCustomer->start_billing_date)
+                : now();
+
+            $periodEnd = $periodStart->copy()->addMonths($this->payment_months)->subDay();
+
+            // Update purchase with period info
+            $purchase->update([
+                'payment_months' => $this->payment_months,
+                'period_start' => $periodStart,
+                'period_end' => $periodEnd,
+                'total_before_discount' => $this->subtotal,
+                'discount_amount' => $this->discountAmount,
+                'amount_before_tax' => $this->amountBeforeTax,
+                'tax_rate' => $this->taxRate,
+                'tax_amount' => $this->taxAmount,
+                'amount_paid' => $this->totalAmount,
+            ]);
+
+            Log::info('Creating Duitku invoice', [
+                'purchase_id' => $purchase->id,
+                'customer_id' => $internetCustomer->id,
+                'company_id' => $internetCustomer->company_id,
+                'payment_months' => $this->payment_months,
+                'total_amount' => $this->totalAmount
+            ]);
+
+            $result = $duitkuService->createInvoice($purchase, $internetCustomer, [
+                'payment_months' => $this->payment_months,
+                'total_amount' => $this->totalAmount,
+                'period_start' => $periodStart,
+                'period_end' => $periodEnd,
+            ]);
+
+            if ($result['success']) {
+                $purchase->update([
+                    'payment_method' => 'duitku',
+                    'duitku_merchant_order_id' => $result['order_id'],
+                    'duitku_reference' => $result['reference'],
+                    'duitku_payment_url' => $result['payment_url'],
+                    'duitku_raw_response' => $result['raw_response'],
+                ]);
+
+                $this->dispatchBrowserEvent('hide-payment-modal');
+                return redirect()->away($result['payment_url']);
+            }
+
+            Log::error('Failed to create Duitku invoice', ['message' => $result['message']]);
+
+            session()->flash('error', 'Gagal membuat transaksi pembayaran: ' . $result['message']);
+            $this->dispatchBrowserEvent('hide-payment-modal');
+            return redirect()->back();
+
+        } catch (\Exception $e) {
+            Log::error('Error in payWithDuitku', [
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
             session()->flash('error', 'Terjadi kesalahan: ' . $e->getMessage());
             $this->dispatchBrowserEvent('hide-payment-modal');
             return redirect()->back();

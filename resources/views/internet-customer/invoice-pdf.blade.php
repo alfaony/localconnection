@@ -338,7 +338,7 @@
             <tr>
                 <td class="meta-label">Status:</td>
                 <td colspan="3" class="meta-value">
-                    @if($purchase->confirmation_finance_at || $purchase->xendit_paid_at || $purchase->midtrans_paid_at)
+                    @if($purchase->confirmation_finance_at || $purchase->xendit_paid_at || $purchase->midtrans_paid_at || $purchase->duitku_paid_at)
                         <span class="badge badge-success">Lunas</span>
                     @elseif($purchase->payment_method != \App\Schemas\ParamSchema::EXPIRED)
                     <span class="badge badge-warning">Menunggu Konfirmasi</span>
