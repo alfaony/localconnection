@@ -359,7 +359,7 @@
                                                     @endif
                                                 </td>
                                                 <td class="text-center">
-                                                    @if($purchase->isConfirmed() || $purchase->xendit_paid_at || $purchase->midtrans_paid_at)
+                                                    @if($purchase->isConfirmed() || $purchase->xendit_paid_at || $purchase->midtrans_paid_at || $purchase->duitku_paid_at)
                                                         <a href="{{ route('internet-customer.download-invoice', $purchase->id) }}" 
                                                            class="btn btn-sm btn-primary" 
                                                            target="_blank"
@@ -664,6 +664,15 @@
                                         </div>
                                     </div>
                                 </div>
+                                <div class="col-md-4 mb-2" id="duitku-method-wrapper" style="display: none;">
+                                    <div class="card payment-method-card" onclick="selectPaymentMethod('duitku')" id="duitku-card">
+                                        <div class="card-body text-center py-4">
+                                            <i class="fas fa-money-check-alt fa-3x text-primary mb-2"></i>
+                                            <h6 class="mb-1">Duitku</h6>
+                                            <small class="text-muted">VA, E-Wallet, QRIS, Retail</small>
+                                        </div>
+                                    </div>
+                                </div>
                                 <div class="col-md-4 mb-2" id="qris-gopay-method-wrapper" style="display: none;">
                                     <div class="card payment-method-card" onclick="selectPaymentMethod('qris')" id="qris-gopay-card">
                                         <div class="card-body text-center py-4">
@@ -924,6 +933,45 @@
                             </div>
                         </div>
 
+                        <!-- Duitku Payment Section -->
+                        <div id="duitku-payment-section" style="display: none;">
+                            <div class="text-center p-4">
+                                <i class="fas fa-money-check-alt fa-4x text-primary mb-3"></i>
+                                <h5 class="mb-3">Pembayaran Digital via Duitku</h5>
+                                <p class="text-muted mb-4">
+                                    Anda akan diarahkan ke halaman pembayaran Duitku untuk memilih metode dan menyelesaikan transaksi
+                                </p>
+                                <div class="mb-4">
+                                    <small class="text-muted d-block mb-2">Metode pembayaran yang tersedia:</small>
+                                    <div class="d-flex justify-content-center flex-wrap">
+                                        <span class="badge badge-primary m-1 p-2"><i class="fas fa-university mr-1"></i>Virtual Account</span>
+                                        <span class="badge badge-primary m-1 p-2"><i class="fas fa-wallet mr-1"></i>E-Wallet (OVO, DANA, ShopeePay)</span>
+                                        <span class="badge badge-primary m-1 p-2"><i class="fas fa-qrcode mr-1"></i>QRIS</span>
+                                        <span class="badge badge-primary m-1 p-2"><i class="fas fa-store mr-1"></i>Retail (Alfamart, Indomaret)</span>
+                                    </div>
+                                </div>
+
+                                <button type="button"
+                                        class="btn btn-primary btn-lg px-5"
+                                        onclick="initiateDuitkuPayment()"
+                                        id="duitku-pay-button">
+                                    <i class="fas fa-arrow-right mr-2"></i>Lanjutkan ke Pembayaran
+                                </button>
+
+                                <div id="duitku-loading" class="mt-3" style="display: none;">
+                                    <i class="fas fa-spinner fa-spin fa-2x text-primary"></i>
+                                    <p class="mt-2 text-muted">Membuat transaksi pembayaran...</p>
+                                </div>
+
+                                <div class="mt-4">
+                                    <small class="text-muted">
+                                        <i class="fas fa-shield-alt mr-1"></i>
+                                        Pembayaran dilindungi dan diproses oleh Duitku
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- QRIS GoPay Payment Section -->
                         <div id="qris-gopay-payment-section" style="display: none;">
                             <div class="text-center p-4">
@@ -1031,6 +1079,7 @@ document.addEventListener('livewire:load', function() {
     let xenditActive = false;
     let midtransActive = false;
     let qrisGopayActive = false;
+    let duitkuActive = false;
     let monthlyPrice = 0;
     let packageName = '';
     let discountEnabled = false;
@@ -1172,6 +1221,8 @@ document.addEventListener('livewire:load', function() {
                 method = 'xendit';
             } else if (midtransActive) {
                 method = 'midtrans';
+            } else if (duitkuActive) {
+                method = 'duitku';
             } else if (qrisGopayActive) {
                 method = 'qris';
             } else {
@@ -1185,6 +1236,7 @@ document.addEventListener('livewire:load', function() {
         const xenditCard = document.getElementById('xendit-card');
         const midtransCard = document.getElementById('midtrans-card');
         const qrisGopayCard = document.getElementById('qris-gopay-card');
+        const duitkuCard = document.getElementById('duitku-card');
 
         // Reset all cards (only if they exist)
         if (manualCard) {
@@ -1203,6 +1255,10 @@ document.addEventListener('livewire:load', function() {
             qrisGopayCard.classList.remove('border-success', 'bg-light');
             qrisGopayCard.style.borderWidth = '1px';
         }
+        if (duitkuCard) {
+            duitkuCard.classList.remove('border-primary', 'bg-light');
+            duitkuCard.style.borderWidth = '1px';
+        }
 
         // Get payment section elements (might not exist if disabled)
         const manualSection = document.getElementById('manual-payment-section');
@@ -1213,6 +1269,8 @@ document.addEventListener('livewire:load', function() {
         if (manualSection) manualSection.style.display = 'none';
         if (xenditSection) xenditSection.style.display = 'none';
         if (midtransSection) midtransSection.style.display = 'none';
+        const duitkuSection = document.getElementById('duitku-payment-section');
+        if (duitkuSection) duitkuSection.style.display = 'none';
 
         // Apply active style to selected method
         if (method === 'manual' && manualCard) {
@@ -1231,6 +1289,12 @@ document.addEventListener('livewire:load', function() {
                 midtransCard.style.borderWidth = '3px';
             }
             if (midtransSection) midtransSection.style.display = 'block';
+        } else if (method === 'duitku') {
+            if (duitkuCard) {
+                duitkuCard.classList.add('border-primary', 'bg-light');
+                duitkuCard.style.borderWidth = '3px';
+            }
+            if (duitkuSection) duitkuSection.style.display = 'block';
         } else if (method === 'qris') {
             if (qrisGopayCard) {
                 qrisGopayCard.classList.add('border-success', 'bg-light');
@@ -1245,6 +1309,7 @@ document.addEventListener('livewire:load', function() {
         xenditActive = event.detail.xenditActive || false;
         midtransActive = event.detail.midtransActive || false;
         qrisGopayActive = event.detail.qrisGopayActive || false;
+        duitkuActive = event.detail.duitkuActive || false;
         monthlyPrice = event.detail.monthlyPrice || 0;
         packageName = event.detail.packageName || '-';
         discountEnabled = event.detail.discountEnabled || false;
@@ -1310,6 +1375,9 @@ document.addEventListener('livewire:load', function() {
             document.getElementById('midtrans-method-wrapper').style.display = 'none';
         }
 
+        // Show/hide Duitku option
+        document.getElementById('duitku-method-wrapper').style.display = duitkuActive ? 'block' : 'none';
+
         // Show/hide QRIS GoPay option
         // if (qrisGopayActive) {
         //     document.getElementById('qris-gopay-method-wrapper').style.display = 'block';
@@ -1329,6 +1397,8 @@ document.addEventListener('livewire:load', function() {
             selectPaymentMethod('xendit');
         } else if (midtransActive) {
             selectPaymentMethod('midtrans');
+        } else if (duitkuActive) {
+            selectPaymentMethod('duitku');
         } else if (qrisGopayActive) {
             selectPaymentMethod('qris');
         } else {
@@ -1403,6 +1473,28 @@ document.addEventListener('livewire:load', function() {
         @this.call('payWithMidtrans')
             .then(() => {
                 console.log('Redirecting to Midtrans...');
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                button.disabled = false;
+                button.innerHTML = '<i class="fas fa-arrow-right mr-2"></i>Lanjutkan ke Pembayaran';
+                loadingDiv.style.display = 'none';
+                alert('Terjadi kesalahan. Silakan coba lagi.');
+            });
+    };
+
+    // Initiate Duitku payment
+    window.initiateDuitkuPayment = function() {
+        const button = document.getElementById('duitku-pay-button');
+        const loadingDiv = document.getElementById('duitku-loading');
+
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Memproses...';
+        loadingDiv.style.display = 'block';
+
+        @this.call('payWithDuitku')
+            .then(() => {
+                console.log('Redirecting to Duitku...');
             })
             .catch(error => {
                 console.error('Error:', error);

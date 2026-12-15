@@ -1,0 +1,67 @@
+name: Deploy Production (Docker)
+
+# Jalan otomatis setiap ada push / merge PR ke main.
+# Bisa juga dijalankan manual dari tab Actions (workflow_dispatch).
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Jangan biarkan dua deploy berjalan bersamaan; deploy yang sedang jalan dibiarkan selesai.
+concurrency:
+  group: deploy-docker-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ke server production
+    # Server di jaringan privat -> set repository variable DEPLOY_RUNNER=self-hosted.
+    # Server publik -> biarkan kosong (pakai ubuntu-latest).
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          envs: DEPLOY_PATH
+          command_timeout: 15m
+          script: |
+            set -eu
+
+            cd "$DEPLOY_PATH"
+
+            echo "==> git pull"
+            git pull origin main
+
+            # -T wajib: sesi SSH dari CI tidak punya TTY
+            DC="docker compose"
+
+            echo "==> composer dump-autoload"
+            $DC exec -T app composer dump-autoload -o
+
+            echo "==> migrate"
+            $DC exec -T app php artisan migrate --force
+
+            echo "==> cache"
+            $DC exec -T app php artisan optimize:clear
+            $DC exec -T app php artisan config:cache
+            # route:cache dibuat tidak fatal: jika gagal, Laravel tetap memakai routes tanpa cache.
+            # (Saat ini gagal karena nama route 'home' dipakai dua kali di routes/web.php.)
+            $DC exec -T app php artisan route:cache \
+              || { echo "::warning::route:cache gagal, routes berjalan tanpa cache"; $DC exec -T app php artisan route:clear; }
+            $DC exec -T app php artisan view:cache
+
+            echo "==> restart services"
+            $DC restart app queue scheduler
+            $DC restart nginx
+
+            $DC ps
+            echo "==> Deploy selesai: $(git log -1 --pretty='%h %s')"

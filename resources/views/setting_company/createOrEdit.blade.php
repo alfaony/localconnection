@@ -180,6 +180,109 @@
                     </div>
 
                     <div class="card">
+                        <div class="card-header" id="judulDuitku">
+                            <h2 class="mb-0">
+                                <button class="btn btn-link btn-block text-left" type="button" data-toggle="collapse" data-target="#collapseDuitku" aria-expanded="false" aria-controls="collapseDuitku">
+                                    Duitku Payment (Internet Customer)
+                                </button>
+                            </h2>
+                        </div>
+
+                        <div id="collapseDuitku" class="collapse" aria-labelledby="judulDuitku" data-parent="#accordion">
+                            <div class="card-body">
+                                @if(!array_key_exists('merchant_code_duitku', $data->toArray()))
+                                <div class="alert alert-danger">
+                                    Setting Duitku belum dibuat untuk company ini. Jalankan <code>php artisan generate:setting-duitku-to-all-company</code>.
+                                </div>
+                                @endif
+                                <div class="alert alert-info">
+                                    <i class="fas fa-info-circle"></i> <strong>Info:</strong> Dapatkan Merchant Code &amp; API Key dari <a href="https://dashboard.duitku.com" target="_blank">Duitku Dashboard</a> → Proyek.
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="merchant_code_duitku">Merchant Code</label>
+                                    <input type="text" name="merchant_code_duitku" class="form-control" value="{{ old('merchant_code_duitku', $data['merchant_code_duitku'] ?? '') }}" placeholder="DXXXX">
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="api_key_duitku">API Key (Merchant Key)</label>
+                                    <input type="text" name="api_key_duitku" class="form-control" value="{{ old('api_key_duitku', $data['api_key_duitku'] ?? '') }}">
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="environment_duitku">Environment</label>
+                                    <select name="environment_duitku" class="form-control">
+                                        <option value="sandbox" {{ old('environment_duitku', $data['environment_duitku'] ?? 'sandbox') == 'sandbox' ? 'selected' : '' }}>Sandbox (Testing)</option>
+                                        <option value="production" {{ old('environment_duitku', $data['environment_duitku'] ?? 'sandbox') == 'production' ? 'selected' : '' }}>Production (Live)</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="expiry_period_duitku">Masa Berlaku Invoice (menit)</label>
+                                    <input type="number" min="1" name="expiry_period_duitku" class="form-control" value="{{ old('expiry_period_duitku', $data['expiry_period_duitku'] ?? '1440') }}">
+                                    <small class="form-text text-muted">Default 1440 menit (24 jam)</small>
+                                </div>
+
+                                <div class="alert alert-warning">
+                                    <i class="fas fa-exclamation-triangle"></i> <strong>Callback URL:</strong> <code>{{ route('duitku.callback') }}</code><br>
+                                    <small>Callback URL dikirim otomatis di setiap transaksi. Anda juga bisa mendaftarkannya di Duitku Dashboard → Proyek.</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header" id="judulFonnte">
+                            <h2 class="mb-0">
+                                <button class="btn btn-link btn-block text-left" type="button" data-toggle="collapse" data-target="#collapseFonnte" aria-expanded="false" aria-controls="collapseFonnte">
+                                    Fonnte WhatsApp Credential
+                                </button>
+                            </h2>
+                        </div>
+
+                        <div id="collapseFonnte" class="collapse" aria-labelledby="judulFonnte" data-parent="#accordion">
+                            <div class="card-body">
+                                @if(!array_key_exists('token_fonnte', $data->toArray()))
+                                <div class="alert alert-danger">
+                                    Setting Fonnte belum dibuat untuk company ini. Jalankan <code>php artisan generate:setting-fonnte-to-all-company</code>.
+                                </div>
+                                @endif
+                                <div class="alert alert-info">
+                                    <i class="fas fa-info-circle"></i> <strong>Info:</strong> Token didapat dari <a href="https://md.fonnte.com" target="_blank">Fonnte Dashboard</a> → Device.
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="token_fonnte">Token Device Fonnte</label>
+                                    <input type="text" name="token_fonnte" class="form-control" value="{{ old('token_fonnte', $data['token_fonnte'] ?? '') }}">
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="device_fonnte">Nomor Device (WhatsApp)</label>
+                                    <input type="text" name="device_fonnte" class="form-control" value="{{ old('device_fonnte', $data['device_fonnte'] ?? '') }}" placeholder="628xxxxxxxxxx">
+                                    <small class="form-text text-muted">Dipakai untuk mengenali company saat webhook masuk.</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="country_code_fonnte">Kode Negara</label>
+                                    <input type="text" name="country_code_fonnte" class="form-control" value="{{ old('country_code_fonnte', $data['country_code_fonnte'] ?? '62') }}">
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="webhook_key_fonnte">Webhook Secret Key (opsional)</label>
+                                    <input type="text" name="webhook_key_fonnte" class="form-control" value="{{ old('webhook_key_fonnte', $data['webhook_key_fonnte'] ?? '') }}">
+                                    <small class="form-text text-muted">Jika diisi, tambahkan <code>?key=SECRET</code> di URL webhook pada dashboard Fonnte.</small>
+                                </div>
+
+                                <div class="alert alert-warning">
+                                    <i class="fas fa-exclamation-triangle"></i> <strong>Webhook URL:</strong>
+                                    <code>{{ route('fonnte.webhook') }}{{ !empty($data['webhook_key_fonnte']) ? '?key=' . $data['webhook_key_fonnte'] : '' }}</code><br>
+                                    <small>Isi URL ini pada Fonnte → Device → Edit untuk <em>Webhook</em>, <em>Webhook Connect</em> dan <em>Webhook Message Status</em>. Aktifkan juga <em>Auto Read</em>.</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
                         <div class="card-header" id="headingRekening">
                             <h2 class="mb-0">
                                 <button class="btn btn-link btn-block text-left" type="button" data-toggle="collapse" data-target="#collapseRekening" aria-expanded="false" aria-controls="collapseRekening">

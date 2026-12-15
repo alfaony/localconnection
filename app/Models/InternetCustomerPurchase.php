@@ -42,12 +42,20 @@ class InternetCustomerPurchase extends Model
         'midtrans_transaction_id',
         'midtrans_payment_type',
         'midtrans_paid_at',
-        'midtrans_raw_response'
+        'midtrans_raw_response',
+        'duitku_merchant_order_id',
+        'duitku_reference',
+        'duitku_payment_url',
+        'duitku_payment_code',
+        'duitku_paid_at',
+        'duitku_raw_response',
     ];
 
     protected $casts = [
         'xendit_raw_response' => 'array',
         'midtrans_raw_response' => 'array',
+        'duitku_raw_response' => 'array',
+        'duitku_paid_at' => 'datetime',
         'confirmation_finance_at' => 'datetime',
         'payment_date' => 'datetime',
         'xendit_paid_at' => 'datetime',
@@ -289,6 +297,8 @@ class InternetCustomerPurchase extends Model
             return '<span class="badge badge-success"><i class="fas fa-credit-card mr-1"></i>Xendit</span>';
         } elseif ($this->payment_method == 'midtrans') {
             return '<span class="badge badge-warning"><i class="fas fa-credit-card mr-1"></i>Midtrans</span>';
+        } elseif ($this->payment_method == 'duitku') {
+            return '<span class="badge badge-primary"><i class="fas fa-credit-card mr-1"></i>Duitku</span>';
         } elseif ($this->payment_method == 'manual_transfer') {
             return '<span class="badge badge-info"><i class="fas fa-university mr-1"></i>Transfer Manual</span>';
         } elseif ($this->payment_method == 'transfer') {
