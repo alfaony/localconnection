@@ -6,6 +6,7 @@ use App\Console\Commands\BlastBillingByStatusCommand;
 use App\Models\SettingCompany;
 use App\Models\UserCustomer;
 use App\Models\WablasLog;
+use App\Services\Fonnte\FonnteService;
 use App\Services\Weblas\Message;
 use App\Services\Weblas\WablasClient;
 use Carbon\Carbon;
@@ -76,24 +77,37 @@ class SendBillingStatusBlastJob implements ShouldQueue
                 return;
             }
 
-            if (empty($settings['server_wablas']) || empty($settings['token_wablas'])) {
-                $this->failLog($log, 'Konfigurasi Wablas belum lengkap.');
-                return;
+            $fonnte = new FonnteService($internetCustomer->company_id);
+            if ($fonnte->isActive()) {
+                $message = $this->buildMessage($template, $customer);
+                $response = $fonnte->send($customer->phone_number, $message, [
+                    'source' => BlastBillingByStatusCommand::SOURCE,
+                    'source_id' => $internetCustomer->id,
+                ]);
+                $response['provider'] = 'fonnte';
+                if (isset($response['reason']) && !isset($response['error'])) {
+                    $response['error'] = $response['reason'];
+                }
+            } else {
+                if (empty($settings['server_wablas']) || empty($settings['token_wablas'])) {
+                    $this->failLog($log, 'Token Fonnte belum terisi dan konfigurasi Wablas belum lengkap.');
+                    return;
+                }
+
+                $client = new WablasClient(
+                    $settings['server_wablas'],
+                    $settings['token_wablas'],
+                    $settings['webhook_key_wablas'] ?? null
+                );
+
+                if (!$client->status()) {
+                    $this->failLog($log, 'Wablas client tidak aktif.');
+                    return;
+                }
+
+                $message = $this->buildMessage($template, $customer);
+                $response = (new Message($client))->single_text($customer->phone_number, $message);
             }
-
-            $client = new WablasClient(
-                $settings['server_wablas'],
-                $settings['token_wablas'],
-                $settings['webhook_key_wablas'] ?? null
-            );
-
-            if (!$client->status()) {
-                $this->failLog($log, 'Wablas client tidak aktif.');
-                return;
-            }
-
-            $message = $this->buildMessage($template, $customer);
-            $response = (new Message($client))->single_text($customer->phone_number, $message);
             $success = !empty($response['status']) && $response['status'] === true;
 
             $log->update([
@@ -109,6 +123,7 @@ class SendBillingStatusBlastJob implements ShouldQueue
                 'customer_code' => $internetCustomer->code,
                 'event' => $this->event,
                 'effective_date' => $this->effectiveDate,
+                'provider' => $response['provider'] ?? 'wablas',
                 'status' => $success ? 'success' : 'failed',
             ]);
         } catch (\Throwable $throwable) {

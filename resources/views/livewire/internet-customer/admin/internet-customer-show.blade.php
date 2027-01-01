@@ -854,7 +854,7 @@
                             <div class="card shadow border-0">
                                 <div class="card-header bg-success text-white">
                                     <h4 class="card-title mb-0">
-                                        <i class="fab fa-whatsapp mr-2"></i>Log Wablas
+                                        <i class="fab fa-whatsapp mr-2"></i>Log WhatsApp
                                         <span class="badge badge-light text-success ml-2">{{ $wablasLogs->total() }}</span>
                                     </h4>
                                 </div>
@@ -865,6 +865,7 @@
                                                 <tr>
                                                     <th width="15%">Waktu</th>
                                                     <th width="10%">Tipe</th>
+                                                    <th>Provider</th>
                                                     <th width="15%">Event Billing</th>
                                                     <th width="15%">No. HP</th>
                                                     <th>Pesan</th>
@@ -888,6 +889,13 @@
                                                             <span class="badge badge-primary"><i class="fas fa-video mr-1"></i>Video</span>
                                                         @else
                                                             <span class="badge badge-light border"><i class="fas fa-comment mr-1"></i>Text</span>
+                                                        @endif
+                                                    </td>
+                                                    <td>
+                                                        @if($log->status === 'pending')
+                                                            -
+                                                        @else
+                                                            {{ ($log->response['provider'] ?? '') === 'fonnte' ? 'Fonnte' : 'Wablas' }}
                                                         @endif
                                                     </td>
                                                     <td>
