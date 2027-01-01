@@ -31,12 +31,32 @@ class DuitkuFonnteServiceTest extends TestCase
     {
         $orderId = DuitkuService::buildOrderId(42);
 
-        $this->assertStringStartsWith('DTK-42-', $orderId);
+        $this->assertMatchesRegularExpression('/^DTK-42-\d+$/', $orderId);
         $this->assertLessThanOrEqual(50, strlen($orderId));
         $this->assertSame('42', DuitkuService::parsePurchaseId($orderId));
         $this->assertNull(DuitkuService::parsePurchaseId('INT-42-123'));
         $this->assertNull(DuitkuService::parsePurchaseId('DTK-abc-123'));
         $this->assertNull(DuitkuService::parsePurchaseId(null));
+    }
+
+    public function test_duitku_order_id_truncates_only_customer_code(): void
+    {
+        $orderId = DuitkuService::buildOrderId(349, str_repeat('A', 50));
+
+        $this->assertSame(50, strlen($orderId));
+        $this->assertMatchesRegularExpression('/^DTK-349-A{31}-\d{10}$/', $orderId);
+        $this->assertSame('349', DuitkuService::parsePurchaseId($orderId));
+    }
+
+    public function test_duitku_order_id_includes_first_name_only_when_it_fits(): void
+    {
+        $exact = DuitkuService::buildOrderId(349, 'CUST001', str_repeat('A', 23) . ' Santono');
+        $overflow = DuitkuService::buildOrderId(349, 'CUST001', str_repeat('A', 24));
+
+        $this->assertSame(50, strlen($exact));
+        $this->assertMatchesRegularExpression('/^DTK-349-CUST001-A{23}-\d{10}$/', $exact);
+        $this->assertMatchesRegularExpression('/^DTK-349-CUST001-\d{10}$/', $overflow);
+        $this->assertSame('349', DuitkuService::parsePurchaseId($exact));
     }
 
     public function test_duitku_verify_callback(): void
@@ -86,14 +106,15 @@ class DuitkuFonnteServiceTest extends TestCase
 
         $this->assertTrue($result['success']);
         $this->assertSame('DTEST01REF123', $result['reference']);
-        $this->assertStringStartsWith('DTK-7-', $result['order_id']);
+        $this->assertMatchesRegularExpression('/^DTK-7-CUST007-BUDI-\d+$/', $result['order_id']);
 
-        Http::assertSent(function (Request $request) {
+        Http::assertSent(function (Request $request) use ($result) {
             $ts = $request->header('x-duitku-timestamp')[0] ?? '';
             return $request->url() === 'https://api-sandbox.duitku.com/api/merchant/createInvoice'
                 && $request->header('x-duitku-merchantcode')[0] === 'DTEST01'
                 && $request->header('x-duitku-signature')[0] === hash('sha256', 'DTEST01' . $ts . 'test-api-key-123')
                 && $request['paymentAmount'] === 150000
+                && $request['merchantOrderId'] === $result['order_id']
                 && $request['itemDetails'][0]['price'] === 150000
                 && $request['callbackUrl'] === route('duitku.callback');
         });
