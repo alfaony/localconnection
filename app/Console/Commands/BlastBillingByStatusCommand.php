@@ -7,6 +7,8 @@ use App\Models\SettingCompany;
 use App\Models\UserCustomer;
 use App\Models\WablasLog;
 use App\Schemas\ParamSchema;
+use App\Services\Billing\BillingWhatsApp;
+use App\Services\Fonnte\FonnteService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 
@@ -74,7 +76,8 @@ class BlastBillingByStatusCommand extends Command
             'failed_dispatch' => 0,
         ];
         $rows = [];
-        $delaySeconds = 0;
+        $wablasDelaySeconds = 0;
+        $fonnteEnabled = [];
 
         foreach ($customers as $customer) {
             $internetCustomer = $customer->internetCustomer;
@@ -136,17 +139,26 @@ class BlastBillingByStatusCommand extends Command
             ]);
 
             try {
-                $delaySeconds += 2;
+                $senderCompanyId = $internetCustomer->company_id;
+                $fonnteEnabled[$senderCompanyId] ??= (new FonnteService($senderCompanyId))->isActive();
+
+                if ($fonnteEnabled[$senderCompanyId]) {
+                    $sendAt = BillingWhatsApp::nextFonnteSendAt($senderCompanyId);
+                } else {
+                    $wablasDelaySeconds += 2;
+                    $sendAt = now()->addSeconds($wablasDelaySeconds);
+                }
+
                 SendBillingStatusBlastJob::dispatch(
                     $log->id,
                     $customer->id,
                     $status,
                     $event,
                     $date->toDateString()
-                )->delay(now()->addSeconds($delaySeconds));
+                )->delay($sendAt);
 
                 $counts['queued']++;
-                $rows[] = $this->row($customer, $event, 'QUEUED');
+                $rows[] = $this->row($customer, $event, 'QUEUED '.$sendAt->toDateTimeString());
             } catch (\Throwable $throwable) {
                 $log->update([
                     'status' => 'failed',

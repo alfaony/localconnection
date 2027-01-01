@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\SettingCompany;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Integrasi Duitku Payment Gateway (Duitku POP / createInvoice).
@@ -151,10 +152,26 @@ class DuitkuService
     // Order ID
     // ─────────────────────────────────────────────────────────────────────
 
-    /** Format: DTK-{purchaseId}-{timestamp} (maks 50 karakter) */
-    public static function buildOrderId($purchaseId): string
+    /** Format: DTK-{purchaseId}-{customerCode}-{firstName}-{timestamp} (maks 50 byte) */
+    public static function buildOrderId($purchaseId, ?string $customerCode = null, ?string $customerName = null): string
     {
-        return substr(self::ORDER_PREFIX . '-' . $purchaseId . '-' . time(), 0, 50);
+        $prefix = self::ORDER_PREFIX . '-' . $purchaseId . '-';
+        $timestamp = (string) time();
+        $codeLimit = 50 - strlen($prefix) - strlen($timestamp) - 1;
+        $code = mb_strcut(trim($customerCode ?? ''), 0, $codeLimit, 'UTF-8');
+
+        if ($code === '') {
+            return $prefix . $timestamp;
+        }
+
+        $prefix .= $code . '-';
+        $firstName = preg_split('/\s+/u', trim($customerName ?? ''), 2)[0] ?? '';
+        $firstName = strtoupper(Str::slug($firstName));
+        if ($firstName !== '' && strlen($prefix . $firstName . '-' . $timestamp) <= 50) {
+            $prefix .= $firstName . '-';
+        }
+
+        return $prefix . $timestamp;
     }
 
     /** Ambil purchase id dari merchantOrderId, null jika format tidak valid */
@@ -198,7 +215,7 @@ class DuitkuService
                 return ['success' => false, 'message' => 'Nominal pembayaran tidak valid'];
             }
 
-            $orderId = self::buildOrderId($purchase->id);
+            $orderId = self::buildOrderId($purchase->id, $customer->code ?? null, $customer->name ?? null);
 
             $productDetails = ($customer->internetPackage->name ?? 'Internet') . " ({$paymentMonths} bulan)";
             if (!empty($options['period_start']) && !empty($options['period_end'])) {

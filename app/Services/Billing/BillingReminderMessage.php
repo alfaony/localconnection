@@ -77,6 +77,7 @@ class BillingReminderMessage
         return [
             'name'    => $customer->name,
             'code'    => $internetCustomer->code,
+            'invoice' => $latestPurchase?->code ?? '-',
             'package' => $internetCustomer->internetPackage->name,
             'due'     => $due->format('d') . ' ' . $due->locale('id')->monthName . ' ' . $due->year,
             'amount'  => (float) ($latestPurchase?->amount_paid ?? $priceData['price_nett']),
@@ -89,6 +90,7 @@ class BillingReminderMessage
         return [
             '{{nama}}'        => $name,
             '{{kode}}'        => $row['code'],
+            '{{faktur}}'      => $row['invoice'],
             '{{paket}}'       => $row['package'],
             '{{jatuh_tempo}}' => $row['due'],
             '{{tagihan}}'     => 'Rp. ' . number_format($row['amount'], 2, ',', '.'),

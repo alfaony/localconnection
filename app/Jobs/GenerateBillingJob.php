@@ -10,12 +10,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use App\Schemas\ParamSchema;
-
-use App\Models\SettingCompany;
-
-use App\Services\Weblas\Device;
-use App\Services\Weblas\Message;
-use App\Services\Weblas\WablasClient;
+use App\Services\Billing\BillingWhatsApp;
 
 class GenerateBillingJob implements ShouldQueue
 {
@@ -100,84 +95,19 @@ class GenerateBillingJob implements ShouldQueue
                 }
             }
 
-            $settingCompany = SettingCompany::byCompany($internetCustomer->company_id)->get()->pluck('field_value','field_title');
-            // WA tagihan hanya dikirim sekali, saat invoice baru dibuat
-            if($invoiceCreated && $settingCompany['server_wablas'] && $settingCompany['token_wablas'])
-            {
-                $this->sentWa($settingCompany, $this->customer);
-            }
-
             DB::commit();
         } catch (\Throwable $th) {
             DB::rollBack();
             \Log::error("Gagal buat tagihan otomatis: " . $th->getMessage());
+            return;
         }
-    }
 
-    private function sentWa($settingCompany, $customer)
-    {
-        try {
-            $internetSetting = SettingCompany::byCompany($customer->internetCustomer->company_id)
-                ->get()
-                ->pluck('field_value', 'field_title');
-
-            $template = html_to_wa($internetSetting['internet_remainder_billing'] ?? '');
-
-            $internetCustomer = $customer->internetCustomer;
-            $priceData = $internetCustomer->internetPackage->getPriceForRegion(
-                $internetCustomer->province_id,
-                $internetCustomer->city_id,
-                $internetCustomer->district_id,
-                $internetCustomer->subdistrict_id
-            );
-            $latestPurchase = $internetCustomer->purchases()->latest()->first();
-            $billingAmount = $latestPurchase?->amount_paid ?? $priceData['price_nett'];
-
-            if (empty($template)) {
-                \Log::info('[GenerateBillingJob] Template billing kosong, skip kirim WA', [
-                    'customer_code' => $customer->internetCustomer->code,
-                ]);
-                return;
+        if ($invoiceCreated) {
+            try {
+                BillingWhatsApp::send(collect([$this->customer]), 'internet_remainder_billing');
+            } catch (\Throwable $th) {
+                \Log::error('[GenerateBillingJob] sentWa error: ' . $th->getMessage());
             }
-
-            $client = new WablasClient($settingCompany['server_wablas'], $settingCompany['token_wablas'], $settingCompany['webhook_key_wablas']);
-            if ($client->status()) {
-                $url            = route('internet-customer.customer.show', $customer->internetCustomer->code);
-                $dateJatuhTempo = Carbon::parse($customer->end_billing_date)->format('d')
-                    . ' ' . Carbon::parse($customer->end_billing_date)->locale('id')->monthName
-                    . ' ' . Carbon::parse($customer->end_billing_date)->year;
-                $tutorialPayment = config('services.internet_custom.tutorial_payment');
-
-                $message = strtr($template, [
-                    '{{nama}}'        => $customer->name,
-                    '{{kode}}'        => $customer->internetCustomer->code,
-                    '{{faktur}}'      => $customer->internetCustomer->purchases()->latest()->first()->code ?? '-',
-                    '{{paket}}'       => $customer->internetCustomer->internetPackage->name,
-                    '{{jatuh_tempo}}' => $dateJatuhTempo,
-                    '{{tagihan}}'     => 'Rp. ' . number_format($billingAmount, 2, ',', '.'),
-                    '{{url}}'         => $url,
-                    '{{tutorial}}'    => $tutorialPayment ?? '',
-                ]);
-
-                $response = $this->sendMessage($client, $customer->phone_number, $message);
-
-                \App\Models\WablasLog::record(
-                    source: 'internet_customer',
-                    sourceId: $customer->internetCustomer->id,
-                    phone: $customer->phone_number,
-                    message: $message,
-                    response: $response ?? [],
-                    type: 'text'
-                );
-            }
-        } catch (\Throwable $th) {
-            \Log::error('[GenerateBillingJob] sentWa error: ' . $th->getMessage());
         }
-    }
-
-    private function sendMessage($client, $phone, $message)
-    {
-        $send = new Message($client);
-        return $send->single_text($phone,$message);
     }
 }

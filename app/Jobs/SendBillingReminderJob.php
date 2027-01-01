@@ -3,19 +3,14 @@
 namespace App\Jobs;
 
 use App\Models\UserCustomer;
-use App\Models\InternetCustomerPurchase;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
-use Carbon\Carbon;
 use App\Schemas\ParamSchema;
-use App\Models\SettingCompany;
-use App\Services\Weblas\Message;
-use App\Services\Weblas\WablasClient;
-use App\Services\Billing\BillingReminderMessage;
+use App\Services\Billing\BillingWhatsApp;
 
 class SendBillingReminderJob implements ShouldQueue
 {
@@ -49,88 +44,21 @@ class SendBillingReminderJob implements ShouldQueue
                 return;
             }
 
-            $internetCustomer = $customers->first()->internetCustomer;
+            $settingKey = match ((int) $this->daysBeforeDue) {
+                0 => 'internet_remainder_billing_0',
+                1 => 'internet_remainder_billing_1',
+                3 => 'internet_remainder_billing_3',
+                default => null,
+            };
 
-            // Get company settings untuk Wablas
-            $settingCompany = SettingCompany::byCompany($internetCustomer->company_id)
-                // ->where('menu', 'wablas')
-                ->get()
-                ->pluck('field_value', 'field_title');
-
-            if ($settingCompany['server_wablas'] && $settingCompany['token_wablas']) {
-                $this->sentWaReminder($settingCompany, $customers, $this->daysBeforeDue);
-                Log::info("Billing reminder sent to customer: {$internetCustomer->code}");
-            } else {
-                Log::warning("Wablas settings not configured for company: {$internetCustomer->company_id}");
+            if ($settingKey !== null) {
+                BillingWhatsApp::send($customers, $settingKey);
             }
-
         } catch (\Throwable $th) {
             Log::error("Failed to send billing reminder: " . $th->getMessage(), [
                 'customer_id' => $this->customer->id ?? null,
                 'trace' => $th->getTraceAsString()
             ]);
-        }
-    }
-
-    /**
-     * Send WhatsApp reminder message
-     */
-    private function sentWaReminder($settingCompany, $customers, $daysBeforeDue)
-    {
-        $customer = $customers->first();
-
-        try {
-            $client = new WablasClient(
-                $settingCompany['server_wablas'],
-                $settingCompany['token_wablas'],
-                $settingCompany['webhook_key_wablas']
-            );
-
-            if ($client->status()) {
-                $settingKey = match((int)$daysBeforeDue) {
-                    0 => 'internet_remainder_billing_0',
-                    1 => 'internet_remainder_billing_1',
-                    3 => 'internet_remainder_billing_3',
-                    default => 'internet_remainder_billing_isolir',
-                };
-                $template = html_to_wa($settingCompany[$settingKey] ?? '');
-
-                // Jika pesan kosong di setting, tidak perlu kirim
-                if (empty($template)) {
-                    Log::info("Reminder template kosong untuk key={$settingKey}, skip kirim WA", [
-                        'customer_code' => $customer->internetCustomer->code,
-                    ]);
-                    return;
-                }
-
-                $message = BillingReminderMessage::build($customers, $template);
-
-                $response = $this->sendMessage($client, $customer->phone_number, $message);
-
-                foreach ($customers as $c) {
-                    \App\Models\WablasLog::record(
-                        source: 'internet_customer',
-                        sourceId: $c->internetCustomer->id,
-                        phone: $c->phone_number,
-                        message: $message,
-                        response: $response ?? [],
-                        type: 'text'
-                    );
-                }
-
-                Log::info("WhatsApp reminder sent successfully", [
-                    'customer_codes' => $customers->map(fn ($c) => $c->internetCustomer->code)->all(),
-                    'phone' => $customer->phone_number,
-                ]);
-            } else {
-                Log::error("Wablas client status check failed");
-            }
-        } catch (\Throwable $th) {
-            Log::error("Failed to send WhatsApp reminder: " . $th->getMessage(), [
-                'customer_id' => $customer->id,
-                'trace' => $th->getTraceAsString()
-            ]);
-            throw $th;
         }
     }
 
@@ -169,17 +97,6 @@ class SendBillingReminderJob implements ShouldQueue
 
             return true;
         })->values();
-    }
-
-    /**
-     * Send message via Wablas
-     */
-    private function sendMessage($client, $phone, $message)
-    {
-        $send = new Message($client);
-        $send_text = $send->single_text($phone, $message);
-
-        return $send_text;
     }
 
     /**
