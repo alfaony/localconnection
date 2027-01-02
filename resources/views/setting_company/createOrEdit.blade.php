@@ -254,6 +254,7 @@
                                 <div class="form-group">
                                     <label for="token_fonnte">Token Device Fonnte</label>
                                     <input type="text" name="token_fonnte" class="form-control" value="{{ old('token_fonnte', $data['token_fonnte'] ?? '') }}">
+                                    <small class="form-text text-muted">Jika token diisi, Fonnte digunakan untuk pengingat tagihan, isolir, konfirmasi pembayaran, dan notifikasi kantor. Jika kosong, sistem menggunakan Wablas yang sudah dikonfigurasi.</small>
                                 </div>
 
                                 <div class="form-group">
@@ -451,7 +452,7 @@
                                 </div>
 
                                 <div class="form-group">
-                                    <label for="internet_message_success">Pesan Sukses Pembayaran (setelah isolir lunas)</label>
+                                    <label for="internet_message_success">Pesan Sukses Pembayaran</label>
                                     <input class="thriveEditor form-control" id="description_message_success" data-ids="message_success" name="internet_message_success" rows="3" placeholder="Pesan WA dikirim ke customer setelah pembayaran dikonfirmasi. Kosongkan jika tidak perlu kirim." value="{{ old('internet_message_success', $data['internet_message_success'] ?? null) }}"/>
                                     <small class="form-text text-muted">
                                         Variabel: <code>@{{nama}}</code> Nama, <code>@{{kode}}</code> Kode, <code>@{{paket}}</code> Paket, <code>@{{tagihan}}</code> Jumlah Bayar, <code>@{{url}}</code> Link Portal.

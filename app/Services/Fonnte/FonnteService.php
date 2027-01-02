@@ -20,6 +20,12 @@ class FonnteService
 {
     public const MENU     = 'fonnte';
     public const BASE_URL = 'https://api.fonnte.com';
+    public const DEFAULT_SETTINGS = [
+        'token_fonnte' => '',
+        'device_fonnte' => '',
+        'country_code_fonnte' => '62',
+        'webhook_key_fonnte' => '',
+    ];
 
     protected ?string $companyId;
     protected array $settings;
@@ -50,7 +56,7 @@ class FonnteService
 
     public function token(): ?string
     {
-        return $this->settings['token_fonnte'] ?? null;
+        return isset($this->settings['token_fonnte']) ? trim($this->settings['token_fonnte']) : null;
     }
 
     public function countryCode(): string
@@ -123,7 +129,10 @@ class FonnteService
                 ->timeout(30)
                 ->post(self::BASE_URL . '/send', $params);
 
-            $result = $response->json() ?? ['status' => false, 'reason' => $response->body()];
+            $result = $response->json();
+            if (!is_array($result)) {
+                $result = ['status' => false, 'reason' => 'Respons Fonnte tidak valid.'];
+            }
             // Fonnte kadang mengembalikan "Status" (huruf besar)
             if (!array_key_exists('status', $result) && array_key_exists('Status', $result)) {
                 $result['status'] = $result['Status'];
@@ -133,6 +142,10 @@ class FonnteService
             $result = ['status' => false, 'reason' => $e->getMessage()];
         }
 
+        $result['provider'] = 'fonnte';
+        if (isset($result['reason']) && !isset($result['error'])) {
+            $result['error'] = $result['reason'];
+        }
         $this->log($targets, $message, $result, $options);
 
         return $result;
@@ -182,7 +195,7 @@ class FonnteService
         try {
             $ids     = array_values((array) ($result['id'] ?? []));
             $phones  = array_values((array) ($result['target'] ?? []));
-            $success = !empty($result['status']);
+            $success = ($result['status'] ?? false) === true;
 
             foreach ($targets as $i => $target) {
                 $phone = explode('|', $target)[0];

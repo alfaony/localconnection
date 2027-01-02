@@ -4,9 +4,8 @@ namespace App\Jobs;
 
 use App\Models\InternetCustomerPurchase;
 use App\Models\SettingCompany;
-use App\Services\Weblas\Message;
-use App\Services\Weblas\WablasClient;
-use Carbon\Carbon;
+use App\Models\WablasLog;
+use App\Services\WhatsApp;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -38,38 +37,12 @@ class SendPaymentSuccessWaJob implements ShouldQueue
 
             $companyId = $internetCustomer->company_id;
 
-            // Ambil Wablas credentials
-            $wablasSetting = SettingCompany::byCompany($companyId)
-                // ->where('menu', 'wablas')
-                ->get()
-                ->pluck('field_value', 'field_title');
-
-            if (empty($wablasSetting['server_wablas']) || empty($wablasSetting['token_wablas'])) {
-                Log::warning('[SendPaymentSuccessWaJob] Wablas not configured', ['company_id' => $companyId]);
-                return;
-            }
-
-            // Ambil template pesan dari setting
-            $internetSetting = SettingCompany::byCompany($companyId)
-                ->where('menu', 'internet_customer_setting')
-                ->get()
-                ->pluck('field_value', 'field_title');
-
+            $settings = SettingCompany::byCompany($companyId)->get();
+            $internetSetting = $settings->where('menu', 'internet_customer_setting')->pluck('field_value', 'field_title');
             $template = html_to_wa($internetSetting['internet_message_success'] ?? '');
 
             if (empty($template)) {
                 Log::info('[SendPaymentSuccessWaJob] Template kosong, skip kirim WA', ['purchase_id' => $this->purchaseId]);
-                return;
-            }
-
-            $client = new WablasClient(
-                $wablasSetting['server_wablas'],
-                $wablasSetting['token_wablas'],
-                $wablasSetting['webhook_key_wablas'] ?? null
-            );
-
-            if (!$client->status()) {
-                Log::error('[SendPaymentSuccessWaJob] Wablas client status check failed');
                 return;
             }
 
@@ -83,22 +56,24 @@ class SendPaymentSuccessWaJob implements ShouldQueue
                 '{{url}}'     => $url,
             ]);
 
-            $send     = new Message($client);
-            $response = $send->single_text($userCustomer->phone_number, $message);
+            $response = WhatsApp::send(
+                $companyId,
+                $settings->pluck('field_value', 'field_title'),
+                $userCustomer->phone_number,
+                $message,
+                'internet_customer',
+                $internetCustomer->id
+            );
 
-            \App\Models\WablasLog::record(
+            WablasLog::record(
                 source: 'internet_customer',
                 sourceId: $internetCustomer->id,
                 phone: $userCustomer->phone_number,
                 message: $message,
-                response: $response ?? [],
-                type: 'text'
+                response: $response,
+                companyId: $companyId,
+                templateKey: 'internet_message_success'
             );
-
-            Log::info('[SendPaymentSuccessWaJob] Pesan sukses pembayaran terkirim', [
-                'customer_code' => $internetCustomer->code,
-                'phone'         => $userCustomer->phone_number,
-            ]);
         } catch (\Throwable $th) {
             Log::error('[SendPaymentSuccessWaJob] Error: ' . $th->getMessage(), [
                 'purchase_id' => $this->purchaseId,

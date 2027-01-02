@@ -6,8 +6,7 @@ use App\Models\InternetCustomer;
 use App\Models\InternetCustomerPurchase;
 use App\Models\SettingCompany;
 use App\Models\WablasLog;
-use App\Services\Weblas\Message;
-use App\Services\Weblas\WablasClient;
+use App\Services\WhatsApp;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -49,41 +48,19 @@ class SendNewCustomerRegistrationWaJob implements ShouldQueue
                 return;
             }
 
-            $serverWablas  = $settings['server_wablas']  ?? null;
-            $tokenWablas   = $settings['token_wablas']   ?? null;
-            $webhookKey    = $settings['webhook_key_wablas'] ?? null;
-
-            if (empty($serverWablas) || empty($tokenWablas)) {
-                Log::warning('[SendNewCustomerRegistrationWaJob] Wablas tidak dikonfigurasi', ['company_id' => $companyId]);
-                return;
-            }
-
-            $client = new WablasClient($serverWablas, $tokenWablas, $webhookKey);
-
-            if (!$client->status()) {
-                Log::error('[SendNewCustomerRegistrationWaJob] Wablas client tidak terhubung');
-                return;
-            }
-
             $message = $this->buildMessage($customer, $settings);
-
-            $send     = new Message($client);
-            $response = $send->single_text($officePhone, $message);
+            $response = WhatsApp::send(
+                $companyId, $settings, $officePhone, $message, 'internet_customer_registration', $customer->id
+            );
 
             WablasLog::record(
                 source: 'internet_customer_registration',
                 sourceId: $customer->id,
                 phone: $officePhone,
                 message: $message,
-                response: $response ?? [],
-                type: 'text'
+                response: $response,
+                companyId: $companyId
             );
-
-            Log::info('[SendNewCustomerRegistrationWaJob] Notifikasi terkirim ke kantor', [
-                'customer_code' => $customer->code,
-                'office_phone'  => $officePhone,
-            ]);
-
         } catch (\Throwable $th) {
             Log::error('[SendNewCustomerRegistrationWaJob] Error: ' . $th->getMessage(), [
                 'internet_customer_id' => $this->internetCustomerId,

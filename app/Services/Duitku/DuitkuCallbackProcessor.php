@@ -6,14 +6,11 @@ use App\Jobs\GenerateInternetPurchaseCouponJob;
 use App\Jobs\ProvisionCustomerJob;
 use App\Jobs\SendPaymentSuccessWaJob;
 use App\Models\InternetCustomerPurchase;
-use App\Models\SettingCompany;
 use App\Models\User;
 use App\Schemas\ParamSchema;
 use App\Schemas\RoleSchema;
 use App\Services\DuitkuService;
-use App\Services\Fonnte\FonnteService;
-use App\Services\Weblas\Message as WablasMessage;
-use App\Services\Weblas\WablasClient;
+use App\Services\WhatsApp;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -182,38 +179,13 @@ class DuitkuCallbackProcessor
                 . "Pelanggan dengan kode *{$customer->code}* telah berhasil melakukan pembayaran (Duitku) dan siap untuk proses pemasangan.\n\n"
                 . "Mohon segera dijadwalkan untuk instalasi. Terima kasih. 🙏";
 
-            $this->notifyOffice($customer->company_id, $message);
+            WhatsApp::sendToOffice($customer->company_id, $message, 'payment_duitku');
         } else {
             $customer->update(['status' => ParamSchema::REACTIVATED]);
             dispatch(new ProvisionCustomerJob($customer->id));
         }
 
         SendPaymentSuccessWaJob::dispatch($purchase->id);
-    }
-
-    /** Kirim WA ke kantor: pakai Fonnte jika aktif, fallback ke Wablas. */
-    protected function notifyOffice(string $companyId, string $message): void
-    {
-        try {
-            $settings    = SettingCompany::byCompany($companyId)->get()->pluck('field_value', 'field_title');
-            $officePhone = $settings['internet_phone'] ?? null;
-            if (!$officePhone) {
-                return;
-            }
-
-            $fonnte = new FonnteService($companyId);
-            if ($fonnte->isActive()) {
-                $fonnte->send($officePhone, $message, ['source' => 'payment_duitku']);
-                return;
-            }
-
-            if (!empty($settings['server_wablas']) && !empty($settings['token_wablas'])) {
-                $client = new WablasClient($settings['server_wablas'], $settings['token_wablas'], $settings['webhook_key_wablas'] ?? null);
-                (new WablasMessage($client))->single_text($officePhone, $message);
-            }
-        } catch (\Throwable $e) {
-            Log::warning('[DuitkuCallbackProcessor::notifyOffice] ' . $e->getMessage());
-        }
     }
 
     protected function result(string $result, string $message): array

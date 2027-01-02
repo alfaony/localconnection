@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\SettingCompany;
+use App\Services\Fonnte\FonnteService;
 use App\Schemas\RoleSchema;
 use Ramsey\Uuid\Uuid;
 
@@ -197,6 +198,15 @@ class CreateCompanyWithDefaults extends Command
         }
 
         $this->info('✓ SettingCompany (wablas_internet_customer) dibuat: ' . count($wablasFields) . ' field.');
+
+        foreach (FonnteService::DEFAULT_SETTINGS as $key => $value) {
+            $setting = new SettingCompany();
+            $setting->user_id = $user->id;
+            $setting->menu = FonnteService::MENU;
+            $setting->field_title = $key;
+            $setting->field_value = $value;
+            $setting->save();
+        }
 
         $rekeningFields = ['atas_nama' => null,'rekening_number' => null, 'nama_bank' => null,'cabang_bank' => null];
 

@@ -19,8 +19,7 @@ use App\Jobs\ProvisionCustomerJob;
 use App\Services\XenditService;
 use App\Services\MidtransService;
 use App\Services\DuitkuService;
-use App\Services\Weblas\WablasClient;
-use App\Services\Weblas\Message as WablasMessage;
+use App\Services\WhatsApp;
 use App\Models\InternetCustomerInstallation;
 
 class InternetCustomerShow extends Component
@@ -824,7 +823,7 @@ class InternetCustomerShow extends Component
             . "Silakan periksa detail pembayaran melalui link berikut: {$url}\n\n"
             . "Mohon segera lakukan verifikasi pembayaran tersebut. Terima kasih. 🙏";
 
-        $this->sentWaToOffice($internetCustomer->company_id, $message);
+        WhatsApp::sendToOffice($internetCustomer->company_id, $message);
     }
 
     public function viewPaymentProof($purchaseId)
@@ -931,7 +930,7 @@ class InternetCustomerShow extends Component
             . "Pelanggan dengan kode *{$this->customer->code}* (*{$this->customer->name}*) telah mengisi data instalasi.\n\n"
             . "Silakan periksa dan lakukan verifikasi. Terima kasih. 🙏";
 
-        $this->sentWaToOffice($this->customer->company_id, $message);
+        WhatsApp::sendToOffice($this->customer->company_id, $message);
     }
 
     public function render()
@@ -960,7 +959,7 @@ class InternetCustomerShow extends Component
                 . "Pelanggan dengan kode *{$internetPurchase->customer->code}* telah berhasil melakukan pembayaran dan siap untuk proses pemasangan.\n\n"
                 . "Mohon segera dijadwalkan untuk instalasi. Terima kasih. 🙏";
 
-            $this->sentWaToOffice($internetPurchase->customer->company_id, $message);
+            WhatsApp::sendToOffice($internetPurchase->customer->company_id, $message);
         } else {
             $internetPurchase->customer->update(['status' => ParamSchema::REACTIVATED]);
 
@@ -969,23 +968,5 @@ class InternetCustomerShow extends Component
         }
     }
 
-    private function sentWaToOffice($companyId, string $message): void
-    {
-        try {
-            $settings = SettingCompany::byCompany($companyId)->get()->pluck('field_value', 'field_title');
-            
-            $officePhone = $settings['internet_phone'] ?? null;
-            if (!$officePhone) return;
 
-            $serverWablas = $settings['server_wablas'] ?? null;
-            $tokenWablas  = $settings['token_wablas'] ?? null;
-            if (!$serverWablas || !$tokenWablas) return;
-
-            $client = new WablasClient($serverWablas, $tokenWablas, $settings['webhook_key_wablas'] ?? null);
-
-            (new WablasMessage($client))->single_text($officePhone, $message);
-        } catch (\Throwable $e) {
-            Log::warning('[InternetCustomerShow::sentWaToOffice] Gagal kirim WA ke kantor: ' . $e->getMessage());
-        }
-    }
 }

@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\SettingCompany;
 use App\Models\User;
 use App\Schemas\RoleSchema;
+use App\Services\Fonnte\FonnteService;
 use Illuminate\Console\Command;
 
 class GenerateFonnteToAllCompany extends Command
@@ -25,14 +26,6 @@ class GenerateFonnteToAllCompany extends Command
             return Command::FAILURE;
         }
 
-        $menu   = 'fonnte';
-        $fields = [
-            'token_fonnte' => '',
-            'device_fonnte' => '',
-            'country_code_fonnte' => '62',
-            'webhook_key_fonnte' => '',
-        ];
-
         foreach (Company::all() as $company) {
             $user = User::where('company_id', $company->id)
                 ->whereIn('role_id', [$rootRole->id, $adminRole->id])
@@ -44,13 +37,13 @@ class GenerateFonnteToAllCompany extends Command
             }
 
             $created = 0;
-            foreach ($fields as $key => $value) {
+            foreach (FonnteService::DEFAULT_SETTINGS as $key => $value) {
                 if (SettingCompany::byCompany($company->id)->where('field_title', $key)->exists()) {
                     continue;
                 }
 
                 $field = new SettingCompany();
-                $field->menu        = $menu;
+                $field->menu        = FonnteService::MENU;
                 $field->user_id     = $user->id;
                 $field->field_title = $key;
                 $field->field_value = $value;
