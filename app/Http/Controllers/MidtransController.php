@@ -19,9 +19,7 @@ use App\Helpers\InboxHelper;
 use App\Jobs\GenerateInternetPurchaseCouponJob;
 use App\Jobs\SendPaymentSuccessWaJob;
 use App\Schemas\RoleSchema;
-use App\Models\SettingCompany;
-use App\Services\Weblas\WablasClient;
-use App\Services\Weblas\Message as WablasMessage;
+use App\Services\WhatsApp;
 use Carbon\Carbon;
 
 class MidtransController extends Controller
@@ -365,7 +363,7 @@ class MidtransController extends Controller
                 . "Pelanggan dengan kode *{$internetPurchase->customer->code}* telah berhasil melakukan pembayaran dan siap untuk proses pemasangan.\n\n"
                 . "Mohon segera dijadwalkan untuk instalasi. Terima kasih. 🙏";
 
-            $this->sentWaToOffice($internetPurchase->customer->company_id, $message);
+            WhatsApp::sendToOffice($internetPurchase->customer->company_id, $message);
         } else {
             $post['status'] = ParamSchema::REACTIVATED;
             $internetPurchase->customer->update($post);
@@ -434,25 +432,6 @@ class MidtransController extends Controller
         $inboxHelper = new InboxHelper();
         $inboxHelper->sent($to, $from, $message, $directUrl);
         return true;
-    }
-
-    private function sentWaToOffice(int $companyId, string $message): void
-    {
-        try {
-            $settings = SettingCompany::byCompany($companyId)->get()->pluck('field_value', 'field_title');
-
-            $officePhone = $settings['internet_phone'] ?? null;
-            if (!$officePhone) return;
-
-            $serverWablas = $settings['server_wablas'] ?? null;
-            $tokenWablas  = $settings['token_wablas'] ?? null;
-            if (!$serverWablas || !$tokenWablas) return;
-
-            $client = new WablasClient($serverWablas, $tokenWablas, $settings['webhook_key_wablas'] ?? null);
-            (new WablasMessage($client))->single_text($officePhone, $message);
-        } catch (\Throwable $e) {
-            Log::warning('[MidtransController::sentWaToOffice] Gagal kirim WA ke kantor: ' . $e->getMessage());
-        }
     }
 
     protected function createMonth($purchase, $userCustomer, $months)

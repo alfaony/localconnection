@@ -25,8 +25,7 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use App\Jobs\SendNewCustomerRegistrationWaJob;
-use App\Services\Weblas\WablasClient;
-use App\Services\Weblas\Message as WablasMessage;
+use App\Services\WhatsApp;
 use App\Services\XenditService;
 use App\Services\MidtransService;
 use Illuminate\Support\Facades\Log;
@@ -993,48 +992,13 @@ class InternetCustomerForm extends Component
     protected function notifyFinanceTeam($internetCustomer)
     {
         $message = "Pelanggan dengan kode {$internetCustomer->code} telah berhasil mendaftar untuk {$this->payment_months} bulan. Silakan periksa detail pendaftaran.";
-        $this->sentWaToOffice($internetCustomer->company_id, $message);
+        WhatsApp::sendToOffice($internetCustomer->company_id, $message);
     }
 
     protected function notifyMarketingTeamSuccess($internetCustomer)
     {
         $message = "Pelanggan dengan kode {$internetCustomer->code} telah berhasil mendaftar, Silahkan ditindaklanjuti.";
-        $this->sentWaToOffice($internetCustomer->company_id, $message);
-    }
-
-    private function sentWaToOffice($companyId, string $message): void
-    {
-        try {
-            $wablasSetting = SettingCompany::byCompany($companyId)
-                // ->where('menu', 'wablas')
-                ->get()
-                ->pluck('field_value', 'field_title');
-
-            if (empty($wablasSetting['server_wablas']) || empty($wablasSetting['token_wablas'])) {
-                return;
-            }
-
-            $internetSetting = SettingCompany::byCompany($companyId)
-                ->where('menu', 'internet_customer_setting')
-                ->get()
-                ->pluck('field_value', 'field_title');
-
-            $officePhone = $internetSetting['internet_phone'] ?? null;
-
-            if (!$officePhone) {
-                return;
-            }
-
-            $client = new WablasClient(
-                $wablasSetting['server_wablas'],
-                $wablasSetting['token_wablas'],
-                $wablasSetting['webhook_key_wablas'] ?? null
-            );
-            
-            (new WablasMessage($client))->single_text($officePhone, $message);
-        } catch (\Throwable $e) {
-            Log::warning('[sentWaToOffice] Gagal kirim WA ke kantor: ' . $e->getMessage());
-        }
+        WhatsApp::sendToOffice($internetCustomer->company_id, $message);
     }
 
     private function checkPromo()
@@ -1085,7 +1049,7 @@ class InternetCustomerForm extends Component
             ]);
 
             $message = "Pembayaran Langganan Internet Untuk Kode {$customer->code} Telah di Setujui. Silahkan segera lakukan Pemasangan";
-            $this->sentWaToOffice($customer->company_id, $message);
+            WhatsApp::sendToOffice($customer->company_id, $message);
         } catch (\Throwable $th) {
             throw $th;
         }

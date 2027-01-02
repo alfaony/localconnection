@@ -60,10 +60,6 @@ class SendFonnteBillingJob implements ShouldQueue
             'source' => 'internet_customer',
             'source_id' => $first->internetCustomer->id,
         ]);
-        $response['provider'] = 'fonnte';
-        if (isset($response['reason']) && !isset($response['error'])) {
-            $response['error'] = $response['reason'];
-        }
         BillingWhatsApp::record($customers, $message, $response, $this->templateKey);
     }
 }
